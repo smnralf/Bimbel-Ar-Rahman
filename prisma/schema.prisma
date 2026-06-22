@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  TENTOR
+  PARENT
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String   // Hashed password
+  fullName  String
+  role      Role     @default(PARENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tentorProfile TentorProfile?
+  parentProfile ParentProfile?
+}
+
+model TentorProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization String?
+  bank           String?
+  accountNumber  String?
+  status         String   @default("aktif") // aktif, non-aktif
+  
+  classes        Class[]
+  evaluations    Evaluation[]
+}
+
+model ParentProfile {
+  id       String   @id @default(uuid())
+  userId   String   @unique
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  students Student[]
+}
+
+model Student {
+  id             String        @id @default(uuid())
+  parentId       String?
+  parent         ParentProfile? @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  nis            String        @unique
+  fullName       String
+  originSchool   String?
+  gradeLevel     String?
+  
+  // Data Program Bimbel (Sesuai Brosur)
+  program        String?       // Calistung, SD 1-3, SD 4-6
+  classType      String?       // Reguler, Semi Privat, Privat
+  frequency      Int?          // 3 (3x/minggu) atau 5 (5x/minggu)
+  monthlyFee     Int?          // Biaya bulanan SPP
+  registrationPaid Boolean     @default(false) // Biaya pendaftaran Rp25.000
+  modulePaid       Boolean     @default(false) // Biaya modul Rp50.000
+
+  status         String        @default("aktif") // aktif, alumni, keluar
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  classes        ClassStudent[]
+  attendances    Attendance[]
+  evaluations    Evaluation[]
+  invoices       Invoice[]
+}
+
+model Class {
+  id           String          @id @default(uuid())
+  name         String
+  level        String
+  tentorId     String?
+  tentor       TentorProfile?  @relation(fields: [tentorId], references: [id], onDelete: SetNull)
+  capacity     Int             @default(15)
+  createdAt    DateTime        @default(now())
+
+  students     ClassStudent[]
+  schedules    Schedule[]
+}
+
+model ClassStudent {
+  classId   String
+  studentId String
+  class     Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([classId, studentId])
+}
+
+model Schedule {
+  id           String        @id @default(uuid())
+  classId      String
+  class        Class         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  date         DateTime      @db.Date
+  startTime    DateTime      @db.Time
+  endTime      DateTime      @db.Time
+  status       String        @default("terjadwal") // terjadwal, berlangsung, selesai, batal
+  createdAt    DateTime      @default(now())
+
+  attendances  Attendance[]
+  logKbm       LogKbm?
+}
+
+model Attendance {
+  id           String    @id @default(uuid())
+  scheduleId   String
+  schedule     Schedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status       String    // hadir, izin, sakit, alpa
+  notes        String?   @db.Text
+  createdAt    DateTime  @default(now())
+
+  @@unique([scheduleId, studentId])
+}
+
+model LogKbm {
+  id               String    @id @default(uuid())
+  scheduleId       String    @unique
+  schedule         Schedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  materialTaught   String    @db.Text
+  tentorNotes      String?   @db.Text
+  createdAt        DateTime  @default(now())
+}
+
+model Evaluation {
+  id               String         @id @default(uuid())
+  studentId        String
+  student          Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  tentorId         String
+  tentor           TentorProfile  @relation(fields: [tentorId], references: [id], onDelete: Cascade)
+  weekNumber       Int
+  month            String
+  academicProgress String         @db.Text
+  behaviorNotes    String?        @db.Text
+  studyAdvice      String?        @db.Text
+  createdAt        DateTime       @default(now())
+}
+
+model Inventory {
+  id             String    @id @default(uuid())
+  itemName       String
+  quantity       Int       @default(0)
+  condition      String    @default("baik") // baik, rusak, perbaikan
+  location       String?
+  createdAt      DateTime  @default(now())
+}
+
+model Transaction {
+  id             String    @id @default(uuid())
+  type           String    // PEMASUKAN, PENGELUARAN
+  category       String    // SPP, Pendaftaran, Gaji, Operasional, dll
+  amount         Int
+  description    String?   @db.Text
+  date           DateTime  @db.Date
+  createdAt      DateTime  @default(now())
+}
+
+model Invoice {
+  id             String    @id @default(uuid())
+  studentId      String
+  student        Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  amount         Int
+  month          String    // e.g., "Juli 2024"
+  status         String    @default("BELUM_LUNAS") // LUNAS, BELUM_LUNAS
+  dueDate        DateTime  @db.Date
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+}
